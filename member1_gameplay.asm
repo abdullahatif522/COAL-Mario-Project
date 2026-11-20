@@ -549,6 +549,48 @@ is_solid_pixel:
     mov al, 1
     ret
 
+; ============================================================================
+; COLLECTIBLES & GOAL FLAG CHECK
+; ============================================================================
+check_items_and_goal:
+    ; Check center of Mario (x+6, y+6)
+    mov ax, [mario_x]
+    add ax, 6
+    mov bx, [mario_y]
+    add bx, 6
+    call get_tile_at_pixel
+
+    ; Tile 5 = Floating Coin
+    cmp al, 5
+    jne .check_flag
+
+    ; Collect coin!
+    mov byte [si], 0
+    add word [score], 100
+    inc byte [coins_collected]
+    call sfx_coin
+    ret
+
+.check_flag:
+    ; Tile 6 = Goal Flagpole
+    cmp al, 6
+    jne .done
+
+    ; Level complete! Award 500 bonus points
+    add word [score], 500
+    call sfx_level_win
+
+    inc byte [current_level]
+    cmp byte [current_level], 4
+    je .victory
+    call load_level
+    ret
+
+.victory:
+    mov byte [game_state], 2        ; 2 = Victory screen
+.done:
+    ret
+
 section .data
 
 ; --- Game State Variables ---
