@@ -196,6 +196,132 @@ keyboard_isr:
     pop ax
     iret
 
+; ============================================================================
+; LEVEL LOADER
+; Copies the current level's tilemap and enemy spawn table into active memory
+; ============================================================================
+load_level:
+    push es
+    push ds
+    pop es
+
+    ; Reset Mario's starting position and velocity
+    mov word [mario_x], 24
+    mov word [mario_y], 132
+    mov word [mario_vx], 0
+    mov word [mario_vy], 0
+    mov byte [mario_on_ground], 0
+    mov byte [mario_dir], 0
+    mov byte [gravity_tick], 0
+
+    ; Select level data pointers based on current_level (1, 2, or 3)
+    cmp byte [current_level], 1
+    je .lvl1
+    cmp byte [current_level], 2
+    je .lvl2
+    jmp .lvl3
+
+.lvl1:
+    mov si, level1_map
+    mov bx, level1_enemies
+    jmp .copy_data
+.lvl2:
+    mov si, level2_map
+    mov bx, level2_enemies
+    jmp .copy_data
+.lvl3:
+    mov si, level3_map
+    mov bx, level3_enemies
+
+.copy_data:
+    ; Copy 320 bytes (20 columns x 16 rows) into active_map
+    mov di, active_map
+    mov cx, 320
+    rep movsb
+
+    ; Copy 4 enemies (each 4 words = 8 bytes -> 32 bytes total)
+    mov si, bx
+    mov di, enemies
+    mov cx, 16
+    rep movsw
+
+    pop es
+    ret
+
+; ============================================================================
+; TILE LOOKUP HELPERS
+; Map Grid: 20 columns (16px wide each = 320px) x 16 rows (12px tall each = 192px)
+; ============================================================================
+; Input:  AX = pixel X, BX = pixel Y
+; Output: AL = tile ID, SI = address in active_map
+get_tile_at_pixel:
+    push bx
+    push cx
+    push dx
+
+    ; Clamp X to 0..319, Y to 0..191
+    cmp ax, 0
+    jge .x_ok
+    xor ax, ax
+.x_ok:
+    cmp ax, 319
+    jle .y_check
+    mov ax, 319
+.y_check:
+    cmp bx, 0
+    jge .y_ok
+    xor bx, bx
+.y_ok:
+    cmp bx, 191
+    jle .compute
+    mov bx, 191
+
+.compute:
+    ; Column = X / 16
+    shr ax, 4
+    mov cx, ax              ; CX = column (0..19)
+
+    ; Row = Y / 12
+    mov ax, bx
+    xor dx, dx
+    mov bx, 12
+    div bx                  ; AX = row (0..15)
+
+    ; Map index = Row * 20 + Column
+    imul ax, 20
+    add ax, cx
+    mov si, active_map
+    add si, ax
+    mov al, [si]
+
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; Input:  AX = pixel X, BX = pixel Y
+; Output: AL = 1 if solid block, 0 if passable
+is_solid_pixel:
+    push si
+    call get_tile_at_pixel
+    pop si
+    ; Solid tiles: 1 (Ground), 2 (Brick), 3 ('?' Block), 4 (Pipe), 7 (Empty Block)
+    cmp al, 1
+    je .solid
+    cmp al, 2
+    je .solid
+    cmp al, 3
+    je .solid
+    cmp al, 4
+    je .solid
+    cmp al, 7
+    je .solid
+    xor al, al
+    ret
+.solid:
+    mov al, 1
+    ret
+
 section .data
 
 ; --- Game State Variables ---
@@ -219,3 +345,8 @@ game_state      db 0                ; 0 = Play, 1 = Game Over, 2 = Victory
 
 tile_row        dw 0
 tile_col        dw 0
+
+; --- Runtime Active Map & Enemy Buffers ---
+active_map:
+    times 320 db 0
+
