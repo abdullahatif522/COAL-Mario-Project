@@ -10,6 +10,127 @@
 ; ============================================================================
 
 ; ============================================================================
+; GRAPHICS RENDERING ENGINE (Double-Buffered VGA Mode 13h)
+; ============================================================================
+draw_world:
+    ; 1. Fill sky background in back-buffer
+    push es
+    mov es, [buf_seg]
+    xor di, di
+
+    ; Top 16 pixels: dark navy HUD bar (color 1)
+    mov cx, 320 * 16 / 2
+    mov ax, 0101h
+    rep stosw
+
+    ; Remaining 184 lines: classic Mario sky blue depending on level
+    mov al, 35h                     ; Bright sky blue (Level 1 & 3)
+    cmp byte [current_level], 2
+    jne .fill_sky
+    mov al, 11h                     ; Underground/Night dark blue (Level 2)
+.fill_sky:
+    mov ah, al
+    mov cx, 320 * 184 / 2
+    rep stosw
+    pop es
+
+    ; 2. Draw decorative clouds & bushes
+    call draw_scenery
+
+    ; 3. Draw 20x16 Tilemap Grid
+    mov si, active_map
+    mov word [tile_row], 0
+
+.row_loop:
+    mov word [tile_col], 0
+
+.col_loop:
+    mov al, [si]
+    cmp al, 0
+    je .next_tile
+
+    ; Compute screen X = tile_col * 16, screen Y = tile_row * 12
+    mov bx, [tile_col]
+    shl bx, 4                       ; BX = X
+    mov dx, [tile_row]
+    imul dx, 12                     ; DX = Y
+
+    push si
+    call draw_tile
+    pop si
+
+.next_tile:
+    inc si
+    inc word [tile_col]
+    cmp word [tile_col], 20
+    jl .col_loop
+
+    inc word [tile_row]
+    cmp word [tile_row], 16
+    jl .row_loop
+
+    ; 4. Draw Active Goomba Enemies
+    mov si, enemies
+    mov cx, 4
+.draw_enemies_loop:
+    push cx
+    cmp word [si+6], 1
+    jne .skip_enemy
+    mov bx, [si]
+    mov dx, [si+2]
+    push si
+    mov si, sprite_goomba
+    mov byte [flip_flag], 0
+    ; Toggle horizontal flip every 8 frames for walking waddle animation
+    mov al, [anim_tick]
+    shr al, 3
+    and al, 1
+    mov [flip_flag], al
+    call draw_sprite_12x12
+    pop si
+.skip_enemy:
+    add si, 8
+    pop cx
+    loop .draw_enemies_loop
+
+    ; 5. Draw Mario Sprite
+    mov bx, [mario_x]
+    mov dx, [mario_y]
+    mov al, [mario_dir]
+    mov [flip_flag], al
+    mov si, sprite_mario
+    call draw_sprite_12x12
+
+    ret
+
+; ============================================================================
+; DECORATIVE SCENERY (Clouds & Hills in Sky)
+; ============================================================================
+draw_scenery:
+    ; Draw 3 fluffy white clouds across the sky
+    mov bx, 36
+    mov dx, 32
+    mov cx, 24
+    mov bp, 10
+    mov al, 0Fh
+    call fill_rect
+
+    mov bx, 145
+    mov dx, 26
+    mov cx, 28
+    mov bp, 10
+    mov al, 0Fh
+    call fill_rect
+
+    mov bx, 250
+    mov dx, 36
+    mov cx, 24
+    mov bp, 10
+    mov al, 0Fh
+    call fill_rect
+    ret
+
+; ============================================================================
 ; FILLED RECTANGLE PRIMITIVE (Draws to offscreen back-buffer)
 ; Input: BX = X, DX = Y, CX = Width, BP = Height, AL = Color
 ; ============================================================================
