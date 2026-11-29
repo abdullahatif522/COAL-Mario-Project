@@ -455,6 +455,134 @@ wait_vsync:
     ret
 
 ; ============================================================================
+; HUD RENDERER (Draws Score, Coins, Lives, and Level using BIOS Font / Direct)
+; Draws directly onto the top bar of the back-buffer using BIOS 8x8 ROM font
+; ============================================================================
+draw_hud:
+    ; "MARIO:" at col 1
+    mov si, str_mario
+    mov bx, 8
+    mov dx, 4
+    mov ah, 0Fh                     ; White
+    call draw_string_buf
+
+    ; 5-digit Score
+    mov ax, [score]
+    mov bx, 56
+    mov dx, 4
+    mov ah, 0Eh                     ; Yellow
+    call draw_number_buf
+
+    ; "COINS:" at col 112
+    mov si, str_coins
+    mov bx, 108
+    mov dx, 4
+    mov ah, 0Fh
+    call draw_string_buf
+
+    xor ah, ah
+    mov al, [coins_collected]
+    mov bx, 156
+    mov dx, 4
+    mov ah, 0Eh
+    call draw_number_2d_buf
+
+    ; "LIVES:" at col 184
+    mov si, str_lives
+    mov bx, 184
+    mov dx, 4
+    mov ah, 0Fh
+    call draw_string_buf
+
+    xor ah, ah
+    mov al, [lives]
+    mov bx, 232
+    mov dx, 4
+    mov ah, 0Ch                     ; Bright Red
+    call draw_number_1d_buf
+
+    ; "WORLD 1-" at col 248
+    mov si, str_level
+    mov bx, 252
+    mov dx, 4
+    mov ah, 0Fh
+    call draw_string_buf
+
+    xor ah, ah
+    mov al, [current_level]
+    mov bx, 300
+    mov dx, 4
+    mov ah, 0Ah                     ; Bright Green
+    call draw_number_1d_buf
+    ret
+
+; ============================================================================
+; GAME OVER & VICTORY SCREEN RENDERER
+; ============================================================================
+draw_end_screen:
+    call draw_world
+    call draw_hud
+
+    ; Draw centered dark dialog box (X=60, Y=60, W=200, H=80)
+    mov bx, 60
+    mov dx, 60
+    mov cx, 200
+    mov bp, 80
+    mov al, 00h
+    call fill_rect
+
+    ; Gold border around dialog box
+    mov bx, 60
+    mov dx, 60
+    mov cx, 200
+    mov bp, 2
+    mov al, 0Eh
+    call fill_rect
+    mov dx, 138
+    call fill_rect
+
+    cmp byte [game_state], 2
+    je .victory_text
+
+    ; --- GAME OVER TEXT ---
+    mov si, str_gameover
+    mov bx, 124
+    mov dx, 78
+    mov ah, 0Ch                     ; Red
+    call draw_string_buf
+    jmp .common_end_text
+
+.victory_text:
+    ; --- VICTORY TEXT ---
+    mov si, str_victory
+    mov bx, 88
+    mov dx, 78
+    mov ah, 0Ah                     ; Green
+    call draw_string_buf
+
+.common_end_text:
+    mov si, str_final_score
+    mov bx, 96
+    mov dx, 98
+    mov ah, 0Fh
+    call draw_string_buf
+
+    mov ax, [score]
+    mov bx, 184
+    mov dx, 98
+    mov ah, 0Eh
+    call draw_number_buf
+
+    mov si, str_restart
+    mov bx, 72
+    mov dx, 118
+    mov ah, 0Bh                     ; Cyan
+    call draw_string_buf
+
+    call flip_buffer
+    ret
+
+; ============================================================================
 ; ROM BIOS 8x8 FONT TEXT RENDERER (Draws directly to back-buffer!)
 ; ============================================================================
 ; Input: AL = ASCII char, AH = Color, BX = X, DX = Y
@@ -604,3 +732,15 @@ draw_number_1d_buf:
     call draw_char_buf
     pop ax
     ret
+
+section .data
+; --- UI Text Strings ---
+str_mario       db 'MARIO:', 0
+str_coins       db 'COINS:', 0
+str_lives       db 'LIVES:', 0
+str_level       db 'LVL 1-', 0
+str_gameover    db 'GAME OVER!', 0
+str_victory     db 'YOU WIN! SUPER MARIO!', 0
+str_final_score db 'FINAL SCORE:', 0
+str_restart     db 'PRESS R OR SPACE TO PLAY', 0
+
