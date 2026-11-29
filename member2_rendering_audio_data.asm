@@ -131,6 +131,182 @@ draw_scenery:
     ret
 
 ; ============================================================================
+; TILE RENDERER (16x12 pixels per tile)
+; Input: AL = Tile ID, BX = Pixel X, DX = Pixel Y
+; ============================================================================
+draw_tile:
+    cmp al, 1
+    jne .check_brick
+    jmp .ground_tile
+.check_brick:
+    cmp al, 2
+    jne .check_question
+    jmp .brick_tile
+.check_question:
+    cmp al, 3
+    jne .check_pipe
+    jmp .question_tile
+.check_pipe:
+    cmp al, 4
+    jne .check_coin
+    jmp .pipe_tile
+.check_coin:
+    cmp al, 5
+    jne .check_flag
+    jmp .coin_tile
+.check_flag:
+    cmp al, 6
+    jne .check_empty
+    jmp .flag_tile
+.check_empty:
+    cmp al, 7
+    jne .tile_done
+    jmp .empty_tile
+.tile_done:
+    ret
+
+.ground_tile:
+    ; Classic reddish-brown ground block with bright top highlight & mortar lines
+    mov cx, 16
+    mov bp, 12
+    mov al, 06h                     ; Brown fill
+    call fill_rect
+    mov cx, 16
+    mov bp, 2
+    mov al, 2Ah                     ; Orange-tan top edge
+    call fill_rect
+    add bx, 7
+    mov cx, 2
+    mov bp, 12
+    mov al, 00h                     ; Vertical mortar line
+    call fill_rect
+    ret
+
+.brick_tile:
+    ; Classic brick wall pattern
+    mov cx, 16
+    mov bp, 12
+    mov al, 04h                     ; Brick red
+    call fill_rect
+    ; Horizontal mortar lines
+    mov cx, 16
+    mov bp, 1
+    mov al, 06h
+    call fill_rect
+    push dx
+    add dx, 6
+    mov cx, 16
+    mov bp, 1
+    mov al, 00h
+    call fill_rect
+    pop dx
+    ; Vertical mortar joints
+    push bx
+    add bx, 7
+    mov cx, 1
+    mov bp, 6
+    mov al, 00h
+    call fill_rect
+    pop bx
+    push bx
+    push dx
+    add bx, 3
+    add dx, 6
+    mov cx, 1
+    mov bp, 6
+    mov al, 00h
+    call fill_rect
+    pop dx
+    pop bx
+    ret
+
+.question_tile:
+    ; Golden '?' prize block
+    mov cx, 16
+    mov bp, 12
+    mov al, 0Eh                     ; Bright gold/yellow
+    call fill_rect
+    ; Border highlight
+    mov cx, 16
+    mov bp, 1
+    mov al, 06h
+    call fill_rect
+    ; Draw '?' symbol in center
+    push bx
+    push dx
+    add bx, 6
+    add dx, 2
+    mov cx, 4
+    mov bp, 2
+    mov al, 06h
+    call fill_rect
+    add bx, 2
+    add dx, 2
+    mov cx, 2
+    mov bp, 3
+    mov al, 06h
+    call fill_rect
+    sub bx, 1
+    add dx, 4
+    mov cx, 2
+    mov bp, 2
+    mov al, 06h
+    call fill_rect
+    pop dx
+    pop bx
+    ret
+
+.empty_tile:
+    ; Used / hit block (steel gray-brown)
+    mov cx, 16
+    mov bp, 12
+    mov al, 08h
+    call fill_rect
+    ret
+
+.pipe_tile:
+    ; Classic green warp pipe with light green specular highlight
+    mov cx, 16
+    mov bp, 12
+    mov al, 02h                     ; Dark green
+    call fill_rect
+    push bx
+    add bx, 3
+    mov cx, 4
+    mov bp, 12
+    mov al, 0Ah                     ; Bright lime highlight stripe
+    call fill_rect
+    pop bx
+    ret
+
+.coin_tile:
+    ; Spinning golden coin sprite centered in tile
+    add bx, 2
+    mov byte [flip_flag], 0
+    mov si, sprite_coin
+    call draw_sprite_12x12
+    ret
+
+.flag_tile:
+    ; Goal Flagpole + Green triangular banner
+    push bx
+    push dx
+    add bx, 7
+    mov cx, 2
+    mov bp, 12
+    mov al, 0Fh                     ; White pole
+    call fill_rect
+    sub bx, 6
+    add dx, 1
+    mov cx, 6
+    mov bp, 5
+    mov al, 0Ah                     ; Bright green flag banner
+    call fill_rect
+    pop dx
+    pop bx
+    ret
+
+; ============================================================================
 ; FILLED RECTANGLE PRIMITIVE (Draws to offscreen back-buffer)
 ; Input: BX = X, DX = Y, CX = Width, BP = Height, AL = Color
 ; ============================================================================
